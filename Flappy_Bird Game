@@ -1,0 +1,189 @@
+import pygame #game feature
+import random #making random space in between the pipes
+
+
+#Setup
+pygame.init()
+
+
+Width = 400 #width of the game window
+Height = 600 #height of the game window (400x600)
+screen = pygame.display.set_mode((Width, Height)) #making the screen size
+clock = pygame.time.Clock() #manages game speed + time related functions
+
+#Colors
+Blue   = (135, 206, 235) #(color hue to make the color)
+White      = (255, 255, 255)
+Green      = (0, 180, 0)
+Yellow     = (255, 220, 50)
+Red        = (220, 50, 50)
+Black      = (0, 0, 0)
+
+#Game Variables
+Gravity       = 0.5 #how fast the bird falls down each frame
+Flap_Strength = -8 #negative because it moves the bird up when flapping
+Pipe_Speed    = 5 # how fast the pipes move left each frame #MUST KEEP THIS THE SAME
+Pipe_Gap      = 160 # vertical gap between top and bottom pipes
+Pipe_Interval = 90   # frames between pipe spawns
+
+
+#Bird Variables
+bird_vel   = 0 #current vertical velocity of the bird, starts at 0
+bird_rect  = pygame.Rect(100, Height // 2, 34, 26) #creates a rectangle for the bird's position and size, used for collision detection
+
+#Pipes
+pipes = []          # each pipe: [x, gap_y] --> empty list, storees each pipe as they spawn
+pipe_timer = 0 #tracks when to spawn the next pipe
+
+
+#Score and Game State
+score      = 0 #current score whent the game begins
+high_score = 0 #high score function to keep track of the best score achieved during the session
+game_state = "waiting"   # waiting / playing / dead
+font_big   = pygame.font.SysFont("Arial", 48, bold=True) #different font sizes to easily change the font size for different text elements (title, score, instructions)
+font_med   = pygame.font.SysFont("Arial", 28, bold=True)
+font_small = pygame.font.SysFont("Arial", 20)
+
+
+#Helping Functions
+def reset_game():#function that resets all the game variables to their initial state, allowing the player to start a new game after a game over
+    global bird_vel, pipes, pipe_timer, score, game_state #global variables that need to be reset
+    bird_rect.y     = Height // 2 #resets the bird's vertical position to the middle of the screen
+    bird_vel   = 0
+    pipes      = []
+    pipe_timer = 0
+    score      = 0
+    game_state = "waiting" #resets all of these variables back to their original starting value
+
+
+def spawn_pipe(): #each new pipe
+    gap_y = random.randint(120, Height - 120 - Pipe_Gap) #randomly generates a vertical position for the gap between the top and bottom pipes, ensuring it stays within the screen bounds and leaves enough space for the gap
+    pipes.append([Width, gap_y]) #adds a new pipe to the list of pipes, starting at the right edge of the screen (x = Width) with the randomly generated gap position (gap_y)
+
+
+def draw_bird(rect): #dimensions for the body of the bird
+    # Body
+    pygame.draw.ellipse(screen, Yellow, rect)
+    # Eye
+    pygame.draw.circle(screen, Black, (rect.x + 26, rect.y + 8), 3)
+
+def draw_pipe(x, gap_y): #each pipe (top + bottom rectangle)
+    pipe_width = 60
+    # Top pipe
+    pygame.draw.rect(screen, Green, (x, 0, pipe_width, gap_y)) #main pipe body
+    # Bottom pipe
+    bottom_y = gap_y + Pipe_Gap
+    pygame.draw.rect(screen, Green, (x, bottom_y, pipe_width, Height - bottom_y)) #main pipe body
+
+
+def check_collision(bird_rect,pipes):
+    if bird_rect.top <= 0 or bird_rect.bottom >= Height -30: #checks if the bird has hit the top or bottom of the screen, which results in a collision and ends the game
+        return True
+    for px, gap_y in pipes: #checks for collisions with each pipe in the list
+        pipe_rect_top = pygame.Rect(px, 0, 60, gap_y) #creates a rectangle for the top pipe
+        pipe_rect_bottom = pygame.Rect(px, gap_y + Pipe_Gap, 60, Height - (gap_y + Pipe_Gap)) #creates a rectangle for the bottom pipe
+        if bird_rect.colliderect(pipe_rect_top) or bird_rect.colliderect(pipe_rect_bottom): #checks if the bird's rectangle collides with either the top or bottom pipe rectangle
+            return True
+    return False #if no collisions are detected, the function returns False, allowing the game to continue
+
+def draw_text_center(text, font, color, y): #making a function to easily draw centered text on the screen, used for the title, score, and instructions
+    surface = font.render(text, True, color) #renders the text into a surface using the specified font and color
+    rect    = surface.get_rect(center=(Width // 2, y)) #calculates the rectangle for the text surface and centers it horizontally at the specified y-coordinate
+    screen.blit(surface, rect) #draws the text surface onto the main screen at the calculated position, allowing for easy display of centered text elements
+
+
+#Main Game Loop
+running = True 
+while running: #starts the main game loop (continuously runs until the player quits the game)
+
+
+    #Events
+    for event in pygame.event.get(): #checks all events that happen in the frame 
+        if event.type == pygame.QUIT: #if the window closed, the game loop is stopped
+            running = False
+
+
+        if event.type == pygame.KEYDOWN or event.type == pygame.MOUSEBUTTONDOWN: #mouse click 
+            if event.type == pygame.KEYDOWN and event.key != pygame.K_SPACE: #ignores any key expcept spacebar
+                pass  # only space bar triggers actions
+            else:
+                if game_state == "waiting":
+                    game_state = "playing" #if the game is on the start screen, spacebar or click starts the game
+                elif game_state == "playing": 
+                    bird_vel = Flap_Strength #makes spacebar or click cause the bird to go up
+                elif game_state == "dead":
+                    if score > high_score:
+                        high_score = score #sets the high score function 
+                    reset_game() #resets the game if the player clicks or presses spacebar on the game over screen
+
+    #Update
+    if game_state == "playing": #only runs when the game is being played
+
+
+        # Bird physics
+        bird_vel += Gravity #gravity to the velocity + moves bird down by that velocity 
+        bird_rect.y += bird_vel #updates the bird's vertical position based on its velocity, making it fall down faster over time due to gravity and move up when flapping
+
+
+        # Spawn pipes
+        pipe_timer += 1
+        if pipe_timer >= Pipe_Interval:
+            spawn_pipe()
+            pipe_timer = 0 #spawns a new pipe every 90 frames, then resets counter 
+
+
+        # Move pipes
+        for pipe in pipes:
+            pipe[0] -= Pipe_Speed #moves each pipe to the left by 5 pixels each frame
+
+
+        # Score — passed a pipe
+        for pipe in pipes:
+            if pipe[0] + 60 == bird_rect.x: #checks if the right edge of a pipe lines up exactly with the left edge of the bird, indicating that the bird has successfully passed the pipe
+                score += 1 #adds 1 to the score when the right edge of a pipe lines up exactly with the bird #SPEED MUST BE 5 FOR THIS TO WORK, OTHERWISE THE bird will skip over the pipe and miss the score increase
+
+
+        # Remove off-screen pipes
+        pipes = [p for p in pipes if p[0] > -80] #removes pipes that gone off the left side of the screen
+
+
+        # Collision
+        if check_collision(bird_rect, pipes): #game dies when bird collides with anything
+            game_state = "dead"
+
+    #Draw
+    screen.fill(Blue) #makes the background blue 
+
+    # Pipes
+    for px, gap_y in pipes: #draws active pipes on screen 
+        draw_pipe(px, gap_y)
+
+
+    # Bird
+    draw_bird(bird_rect)
+
+
+    # Score during play
+    if game_state == "playing":
+        score_surf = font_med.render(str(score), True, White)
+        screen.blit(score_surf, (Width // 2 - score_surf.get_width() // 2, 30)) #renders score as text and draws it centered near the top 
+
+
+    # Waiting screen
+    if game_state == "waiting":
+        draw_text_center("FLAPPY BIRD", font_big,   Yellow, 180)
+        draw_text_center("Press SPACE or Click To Start",   font_small, White,  260)
+        draw_bird(bird_rect) #displays title and instructions 
+
+
+    if game_state == "dead":
+        draw_text_center("GAME OVER",          font_big,   Red,    200)
+        draw_text_center(f"Score: {score}",    font_med,   White,  270)
+        draw_text_center(f"Best:  {high_score}", font_med, Yellow, 310)
+        draw_text_center("Press SPACE to retry", font_small, White, 370) #instructions after the game is dead
+
+
+    pygame.display.flip() #updates the full display surface to the screen, rendering all the drawing commands that have been issued since the last flip, ensuring that the player sees the most up-to-date game state each frame
+    clock.tick(60) #limits the game to 60 frames per second, ensuring consistent speed across different hardware
+
+pygame.quit() #shuts down the game and closes the window when the main game loop ends (when the player quits)
